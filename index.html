@@ -133,6 +133,14 @@
         const gridSize = 20;
         const tileCount = canvas.width / gridSize;
 
+        const animals = ['🐰', '🐷', '🐸', '🦊', '🐼', '🦁', '🐯', '🐻', '🐨', '🦄', '🐵', '🐷'];
+        const animalColors = {
+            '🐰': '#ffb6c1', '🐷': '#ffb6c1', '🐸': '#90ee90',
+            '🦊': '#ff8c00', '🐼': '#ffffff', '🦁': '#ffd700',
+            '🐯': '#ff6600', '🐻': '#8b4513', '🐨': '#f5f5f5',
+            '🦄': '#da70d6', '🐵': '#d2691e', '🐷': '#ffb6c1'
+        };
+
         let snake = [];
         let food = {};
         let dx = 0;
@@ -141,6 +149,8 @@
         let highScore = localStorage.getItem('snakeHighScore') || 0;
         let gameLoop = null;
         let isGameRunning = false;
+        let headAnimal = null;
+        let headAnimalTimer = 0;
 
         highScoreEl.textContent = highScore;
 
@@ -154,15 +164,19 @@
             dy = 0;
             score = 0;
             scoreEl.textContent = score;
+            headAnimal = null;
+            headAnimalTimer = 0;
             spawnFood();
             isGameRunning = true;
             gameOverEl.style.display = 'none';
         }
 
         function spawnFood() {
+            const animal = animals[Math.floor(Math.random() * animals.length)];
             food = {
                 x: Math.floor(Math.random() * tileCount),
-                y: Math.floor(Math.random() * tileCount)
+                y: Math.floor(Math.random() * tileCount),
+                animal: animal
             };
             for (let segment of snake) {
                 if (segment.x === food.x && segment.y === food.y) {
@@ -176,31 +190,76 @@
             ctx.fillStyle = '#0f3460';
             ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-            ctx.fillStyle = '#e74c3c';
-            ctx.beginPath();
-            ctx.arc(
+            // Draw food as animal
+            ctx.font = `${gridSize - 4}px Arial`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(
+                food.animal,
                 food.x * gridSize + gridSize / 2,
-                food.y * gridSize + gridSize / 2,
-                gridSize / 2 - 2,
-                0,
-                Math.PI * 2
+                food.y * gridSize + gridSize / 2 + 2
             );
-            ctx.fill();
 
             snake.forEach((segment, index) => {
                 if (index === 0) {
-                    ctx.fillStyle = '#4ecca3';
+                    if (headAnimal && headAnimalTimer > 0) {
+                        // Draw as animal with glow effect
+                        ctx.shadowColor = animalColors[headAnimal] || '#fff';
+                        ctx.shadowBlur = 15;
+                        ctx.font = `${gridSize - 2}px Arial`;
+                        ctx.textAlign = 'center';
+                        ctx.textBaseline = 'middle';
+                        ctx.fillText(
+                            headAnimal,
+                            segment.x * gridSize + gridSize / 2,
+                            segment.y * gridSize + gridSize / 2 + 1
+                        );
+                        ctx.shadowBlur = 0;
+                    } else {
+                        ctx.fillStyle = '#4ecca3';
+                        ctx.fillRect(
+                            segment.x * gridSize + 1,
+                            segment.y * gridSize + 1,
+                            gridSize - 2,
+                            gridSize - 2
+                        );
+                        // Draw eyes
+                        ctx.fillStyle = '#1a1a2e';
+                        const eyeSize = 3;
+                        if (dx === 1) {
+                            ctx.fillRect(segment.x * gridSize + 13, segment.y * gridSize + 5, eyeSize, eyeSize);
+                            ctx.fillRect(segment.x * gridSize + 13, segment.y * gridSize + 12, eyeSize, eyeSize);
+                        } else if (dx === -1) {
+                            ctx.fillRect(segment.x * gridSize + 4, segment.y * gridSize + 5, eyeSize, eyeSize);
+                            ctx.fillRect(segment.x * gridSize + 4, segment.y * gridSize + 12, eyeSize, eyeSize);
+                        } else if (dy === -1) {
+                            ctx.fillRect(segment.x * gridSize + 5, segment.y * gridSize + 4, eyeSize, eyeSize);
+                            ctx.fillRect(segment.x * gridSize + 12, segment.y * gridSize + 4, eyeSize, eyeSize);
+                        } else {
+                            ctx.fillRect(segment.x * gridSize + 5, segment.y * gridSize + 13, eyeSize, eyeSize);
+                            ctx.fillRect(segment.x * gridSize + 12, segment.y * gridSize + 13, eyeSize, eyeSize);
+                        }
+                    }
                 } else {
                     const alpha = 1 - (index / snake.length) * 0.5;
                     ctx.fillStyle = `rgba(78, 204, 163, ${alpha})`;
+                    ctx.fillRect(
+                        segment.x * gridSize + 1,
+                        segment.y * gridSize + 1,
+                        gridSize - 2,
+                        gridSize - 2
+                    );
                 }
-                ctx.fillRect(
-                    segment.x * gridSize + 1,
-                    segment.y * gridSize + 1,
-                    gridSize - 2,
-                    gridSize - 2
-                );
             });
+
+            // Draw transformation timer bar if active
+            if (headAnimalTimer > 0) {
+                const timerWidth = (headAnimalTimer / 10) * gridSize;
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.5)';
+                ctx.fillRect(snake[0].x * gridSize, snake[0].y * gridSize + gridSize - 4, gridSize, 4);
+                ctx.fillStyle = animalColors[headAnimal] || '#4ecca3';
+                ctx.fillRect(snake[0].x * gridSize, snake[0].y * gridSize + gridSize - 4, timerWidth, 4);
+            }
         }
 
         function updateGame() {
@@ -223,9 +282,20 @@
             if (head.x === food.x && head.y === food.y) {
                 score += 10;
                 scoreEl.textContent = score;
+                // Transform snake head into animal for 10 moves
+                headAnimal = food.animal;
+                headAnimalTimer = 10;
                 spawnFood();
             } else {
                 snake.pop();
+            }
+
+            // Decrease transformation timer
+            if (headAnimalTimer > 0) {
+                headAnimalTimer--;
+                if (headAnimalTimer === 0) {
+                    headAnimal = null;
+                }
             }
         }
 
